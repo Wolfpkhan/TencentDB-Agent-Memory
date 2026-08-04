@@ -4,6 +4,7 @@
  * 拆分后的架构：
  *   - codebuddy/    → CodeBuddy 专属 session-init（ask_followup_question form, XML extractor）
  *   - claude-code/  → Claude Code 专属 session-init（AskUserQuestion form, JSON extractor, 分页）
+ *   - opencode/     → OpenCode 专属 session-init（question form, JSON answer array extractor）
  *   - 共享模块：store.ts, types.ts, context-injector.ts, registrar.ts
  *
  * 内核 API 调用统一走 src/meta/client.ts (MetadataClient)。
@@ -61,6 +62,22 @@ export {
   getLastUserMessageText as getClaudeCodeLastUserMessage,
 } from "./claude-code/index.js";
 
+// ── OpenCode 专属模块 ──────────────────────────────────────────────────────────
+
+export {
+  handleSessionInit as handleOpenCodeSessionInit,
+  buildFormResponse as buildOpenCodeFormResponse,
+  containsFormTitle as containsOpenCodeFormTitle,
+  extractFromOptionText as extractOpenCodeFromOptionText,
+  extractAssetConfirm as extractOpenCodeAssetConfirm,
+  extractStructured as extractOpenCodeStructured,
+  resolveAgent as resolveOpenCodeAgent,
+  resolveTask as resolveOpenCodeTask,
+  BYPASS_MARKER as OC_BYPASS_MARKER,
+  parseAnswerLabels as parseOpenCodeAnswerLabels,
+  getLastUserMessageText as getOpenCodeLastUserMessage,
+} from "./opencode/index.js";
+
 // ── 旧兼容 API（向后兼容 handler.ts 旧调用方式）─────────────────────────────────
 
 import type { SessionInitConfig } from "../types.js";
@@ -75,13 +92,18 @@ import {
   SessionRequestContext as CCSessionRequestContext,
   SessionInitResult as CCSessionInitResult,
 } from "./claude-code/init.js";
+import {
+  handleSessionInit as ocHandle,
+  SessionRequestContext as OCSessionRequestContext,
+  SessionInitResult as OCSessionInitResult,
+} from "./opencode/init.js";
 
 // Re-export the types under their old names for backward compat
 export type SessionRequestContext = CBSessionRequestContext & Partial<CCSessionRequestContext>;
 export type SessionInitResult = CBSessionInitResult;
 
 /**
- * @deprecated 请使用 handleCodeBuddySessionInit() 或 handleClaudeCodeSessionInit()。
+ * @deprecated 请使用 handleCodeBuddySessionInit() / handleClaudeCodeSessionInit() / handleOpenCodeSessionInit()。
  * 此函数根据 agentSource 参数路由到对应的实现。
  */
 import type { MetadataClient } from "../meta/client.js";
@@ -116,6 +138,17 @@ export async function handleSessionInit(
       userKey,
       spaceId,
       presetIdentity,
+    );
+  }
+  if (agentSource === "opencode") {
+    return ocHandle(
+      sessionKey, userId, messages, config, store,
+      { stream: reqCtx.stream, modelId: reqCtx.modelId, protocol: reqCtx.protocol },
+      metadataClient,
+      userKey,
+      spaceId,
+      presetIdentity,
+      agentSource,
     );
   }
   return cbHandle(
